@@ -1,6 +1,9 @@
 from __future__ import unicode_literals
 
 import os
+import re
+import sys
+import unicodedata
 
 from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
@@ -10,8 +13,44 @@ from django.utils.translation import gettext_lazy as _
 from six import python_2_unicode_compatible
 
 
+def _filesystem_safe_filename(filename):
+    """
+    Return a filename that can be stored by the local filesystem.
+
+    With a UTF-8 filesystem encoding the name is returned unchanged. On
+    hosts whose filesystem encoding cannot represent some of the
+    characters (for example an ASCII locale), non-ASCII characters make
+    ``os.stat()``/``os.open()`` raise ``UnicodeEncodeError``. In that case
+    accents are folded to ASCII and any remaining non-ASCII characters are
+    replaced with an underscore. The original extension is kept.
+    """
+    encoding = sys.getfilesystemencoding() or "utf-8"
+    try:
+        filename.encode(encoding)
+        return filename
+    except UnicodeEncodeError:
+        pass
+
+    def _to_ascii(part):
+        folded = unicodedata.normalize("NFKD", part)
+        return folded.encode("ascii", "ignore").decode("ascii")
+
+    root, ext = os.path.splitext(filename)
+    root = re.sub(
+        r"[^A-Za-z0-9._ -]+", "_", _to_ascii(root)
+    ).strip(" ._")
+    ext = re.sub(
+        r"[^A-Za-z0-9.]+", "", _to_ascii(ext)
+    ).strip(".")
+    root = root or "attachment"
+    if ext:
+        return "{0}.{1}".format(root, ext)
+    return root
+
+
 def attachment_upload(instance, filename):
     """Stores the attachment in a "per module/appname/primary key" folder"""
+    filename = _filesystem_safe_filename(filename)
     return "attachments/{app}_{model}/{pk}/{filename}".format(
         app=instance.content_object._meta.app_label,
         model=instance.content_object._meta.object_name.lower(),
