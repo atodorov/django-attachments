@@ -4,6 +4,7 @@ functionality.
 """
 
 from attachments.apps import AttachmentsConfig
+from django.apps import AppConfig
 from django.forms import ValidationError
 
 
@@ -17,3 +18,8 @@ class CustomizedAttachmentsApp(AttachmentsConfig):
     Adds a custom form validator function.
     """
     attachment_validators = (deny_xml_uploads,)
+
+
+class TestAppConfig(AppConfig):
+    default_auto_field = "django.db.models.BigAutoField"
+    name = "attachments.tests.testapp"
