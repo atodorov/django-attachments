@@ -258,6 +258,13 @@ Settings
   attachment model is deleted. **Default False**!
 - ``FILE_UPLOAD_MAX_SIZE`` in bytes. Deny file uploads exceeding this value.
   **Undefined by default**.
+- ``ATTACHMENTS_FILENAME_SCHEME`` picks how upload filenames are built. The
+  choices are ``safe`` (the default: keep the name when the filesystem encoding
+  can store it; otherwise fold accents to ASCII and replace the rest with
+  underscores), ``original`` (always keep the uploaded name, as in earlier
+  releases), ``ascii`` (always fold to ASCII) and ``uuid`` (a random name that
+  keeps the extension). Names that already exist in the target folder get a
+  numeric suffix (``name_1.ext``), so uploads never overwrite each other.
 - ``AppConfig.attachment_validators`` - a list of custom form validator functions
   which will be executed against uploaded files. If any of them raises
   ``ValidationError`` the upload will be denied. **Empty by default**. See
