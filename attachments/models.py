@@ -1,23 +1,110 @@
 from __future__ import unicode_literals
 
 import os
+import re
+import sys
+import unicodedata
+import uuid
 
 from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
+from django.core.files.storage import default_storage
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 from six import python_2_unicode_compatible
 
 
+FILENAME_SCHEMES = ("safe", "original", "ascii", "uuid")
+
+
+def _to_ascii(value):
+    folded = unicodedata.normalize("NFKD", value)
+    return folded.encode("ascii", "ignore").decode("ascii")
+
+
+def _filesystem_safe_filename(filename):
+    """
+    Return a filename that can be stored by the local filesystem.
+
+    With a UTF-8 filesystem encoding the name is returned unchanged. On
+    hosts whose filesystem encoding cannot represent some of the
+    characters (for example an ASCII locale), non-ASCII characters make
+    ``os.stat()``/``os.open()`` raise ``UnicodeEncodeError``. In that case
+    accents are folded to ASCII and any remaining non-ASCII characters are
+    replaced with an underscore. The original extension is kept.
+    """
+    encoding = sys.getfilesystemencoding() or "utf-8"
+    try:
+        filename.encode(encoding)
+        return filename
+    except UnicodeEncodeError:
+        pass
+    return _ascii_filename(filename)
+
+
+def _ascii_filename(filename):
+    """Fold a filename to ASCII unconditionally."""
+    root, ext = os.path.splitext(filename)
+    root = re.sub(
+        r"[^A-Za-z0-9._ -]+", "_", _to_ascii(root)
+    ).strip(" ._")
+    ext = re.sub(
+        r"[^A-Za-z0-9.]+", "", _to_ascii(ext)
+    ).strip(".")
+    root = root or "attachment"
+    if ext:
+        return "{0}.{1}".format(root, ext)
+    return root
+
+
+def _uuid_filename(filename):
+    """Return a random name that keeps the original extension."""
+    ext = os.path.splitext(filename)[1]
+    ext = re.sub(r"[^A-Za-z0-9.]+", "", _to_ascii(ext)).strip(".")
+    if ext:
+        return "{0}.{1}".format(uuid.uuid4().hex, ext)
+    return uuid.uuid4().hex
+
+
+def _collision_safe_name(storage, path):
+    """Append a counter before the extension until ``path`` is free."""
+    if not storage.exists(path):
+        return path
+    root, ext = os.path.splitext(path)
+    counter = 1
+    while storage.exists("{0}_{1}{2}".format(root, counter, ext)):
+        counter += 1
+    return "{0}_{1}{2}".format(root, counter, ext)
+
+
+def _uploaded_filename(filename):
+    scheme = getattr(settings, "ATTACHMENTS_FILENAME_SCHEME", "safe")
+    if scheme == "original":
+        return filename
+    if scheme == "ascii":
+        return _ascii_filename(filename)
+    if scheme == "uuid":
+        return _uuid_filename(filename)
+    if scheme == "safe":
+        return _filesystem_safe_filename(filename)
+    raise ValueError(
+        "ATTACHMENTS_FILENAME_SCHEME must be one of {0!r}, got {1!r}".format(
+            FILENAME_SCHEMES, scheme
+        )
+    )
+
+
 def attachment_upload(instance, filename):
     """Stores the attachment in a "per module/appname/primary key" folder"""
-    return "attachments/{app}_{model}/{pk}/{filename}".format(
+    filename = _uploaded_filename(filename)
+    path = "attachments/{app}_{model}/{pk}/{filename}".format(
         app=instance.content_object._meta.app_label,
         model=instance.content_object._meta.object_name.lower(),
         pk=instance.content_object.pk,
         filename=filename,
     )
+    return _collision_safe_name(default_storage, path)
 
 
 class AttachmentManager(models.Manager):

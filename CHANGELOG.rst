@@ -1,6 +1,14 @@
 Changelog:
 ==========
 
+Unreleased
+----------
+
+- Add ``ATTACHMENTS_FILENAME_SCHEME`` setting (``safe``, ``original``,
+  ``ascii``, ``uuid``) and collision-safe upload names (numeric suffix when
+  the name already exists). ``safe`` is the default and folds names to ASCII
+  only when the filesystem encoding cannot store them.
+
 v1.12 (2025-04-22)
 ------------------
 
