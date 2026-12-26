@@ -4,10 +4,11 @@ Changelog:
 Unreleased
 ----------
 
-- Add ``ATTACHMENTS_FILENAME_SCHEME`` setting (``safe``, ``original``,
+- Add ``ATTACHMENTS_FILENAME_SCHEME`` setting (``original``, ``safe``,
   ``ascii``, ``uuid``) and collision-safe upload names (numeric suffix when
-  the name already exists). ``safe`` is the default and folds names to ASCII
-  only when the filesystem encoding cannot store them.
+  the name already exists). ``original`` is the default and keeps the
+  uploaded name unchanged; ``safe`` folds names to ASCII only when the
+  filesystem encoding cannot store them. (Beehtrix)
 
 v1.12 (2025-04-22)
 ------------------

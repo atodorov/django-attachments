@@ -15,7 +15,7 @@ from django.utils.translation import gettext_lazy as _
 from six import python_2_unicode_compatible
 
 
-FILENAME_SCHEMES = ("safe", "original", "ascii", "uuid")
+FILENAME_SCHEMES = ("original", "safe", "ascii", "uuid")
 
 
 def _to_ascii(value):
@@ -60,11 +60,15 @@ def _ascii_filename(filename):
 
 def _uuid_filename(filename):
     """Return a random name that keeps the original extension."""
-    ext = os.path.splitext(filename)[1]
-    ext = re.sub(r"[^A-Za-z0-9.]+", "", _to_ascii(ext)).strip(".")
-    if ext:
-        return "{0}.{1}".format(uuid.uuid4().hex, ext)
-    return uuid.uuid4().hex
+    _, ext = os.path.splitext(filename)
+    # Keep the extension as uploaded when the filesystem can store it; only an
+    # extension the filesystem encoding cannot represent is folded to ASCII.
+    encoding = sys.getfilesystemencoding() or "utf-8"
+    try:
+        ext.encode(encoding)
+    except UnicodeEncodeError:
+        ext = re.sub(r"[^A-Za-z0-9.]+", "", _to_ascii(ext))
+    return uuid.uuid4().hex + ext
 
 
 def _collision_safe_name(storage, path):
@@ -79,7 +83,7 @@ def _collision_safe_name(storage, path):
 
 
 def _uploaded_filename(filename):
-    scheme = getattr(settings, "ATTACHMENTS_FILENAME_SCHEME", "safe")
+    scheme = getattr(settings, "ATTACHMENTS_FILENAME_SCHEME", "original")
     if scheme == "original":
         return filename
     if scheme == "ascii":
